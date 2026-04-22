@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Fire Rescue Game</title>
+<style>
+body{margin:0;overflow:hidden;background:black;}
+canvas{display:block;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const c = document.getElementById("c");
+const ctx = c.getContext("2d");
+c.width = innerWidth;
+c.height = innerHeight;
+
+// ================= 入力 =================
+let keys = {};
+addEventListener("keydown", e => keys[e.key] = true);
+addEventListener("keyup", e => keys[e.key] = false);
+
+// ================= プレイヤー =================
+const TYPES = {
+  heavy:{speed:2, power:3},
+  light:{speed:4, power:1}
+};
+
+let player = {
+  x:100,y:300,w:20,h:20,
+  vx:0,vy:0,
+  type:"heavy"
+};
+
+// ================= ゲーム =================
+let game = {
+  stageIndex:0,
+  time:0,
+  state:"play"
+};
+
+// ================= ステージ =================
+function createStage(level){
+  return {
+    timeLimit:60 - level*2,
+    fires: Array(level+1).fill().map((_,i)=>({
+      x:200+i*80,y:300,size:2+level*0.3
+    })),
+    victims: Array(level).fill().map((_,i)=>({
+      x:500+i*60,y:300,rescued:false
+    })),
+    rocks: Array(level).fill().map((_,i)=>({
+      x:350+i*70,y:320,broken:false
+    }))
+  };
+}
+
+let stages = Array.from({length:10},(_,i)=>createStage(i));
+let stage = stages[0];
+
+// ================= 更新 =================
+function update(){
+
+  if(game.state !== "play") return;
+
+  let type = TYPES[player.type];
+
+  // 職業切替
+  if(keys["1"]) player.type="heavy";
+  if(keys["2"]) player.type="light";
+
+  // 移動
+  player.vx = 0;
+  if(keys["a"]) player.vx = -type.speed;
+  if(keys["d"]) player.vx = type.speed;
+
+  player.x += player.vx;
+
+  // 火を消す
+  for(let f of stage.fires){
+    let d = Math.hypot(player.x-f.x, player.y-f.y);
+    if(d<50 && keys["e"]){
+      f.size -= 0.02 * type.power;
+    }
+  }
+  stage.fires = stage.fires.filter(f=>f.size>0);
+
+  // 救助（軽装）
+  for(let v of stage.victims){
+    if(!v.rescued && player.type==="light"){
+      if(Math.abs(player.x-v.x)<20){
+        v.rescued=true;
+      }
+    }
+  }
+
+  // 岩破壊（重装）
+  for(let r of stage.rocks){
+    if(!r.broken && player.type==="heavy"){
+      if(Math.abs(player.x-r.x)<20 && keys["e"]){
+        r.broken=true;
+      }
+    }
+  }
+
+  // 時間
+  game.time += 1/60;
+  if(game.time > stage.timeLimit){
+    game.state="over";
+  }
+
+  // クリア判定
+  let clear =
+    stage.fires.length===0 &&
+    stage.victims.every(v=>v.rescued);
+
+  if(clear){
+    game.state="clear";
+  }
+}
+
+// ================= ステージ進行 =================
+function nextStage(){
+  game.stageIndex++;
+  if(game.stageIndex>=stages.length){
+    alert("全クリ！");
+    location.reload();
+  }
+  stage = stages[game.stageIndex];
+  game.time=0;
+  game.state="play";
+  player.x=100;
+}
+
+// ================= 描画 =================
+function draw(){
+
+  ctx.fillStyle="black";
+  ctx.fillRect(0,0,c.width,c.height);
+
+  // プレイヤー
+  ctx.fillStyle = player.type==="heavy"?"blue":"cyan";
+  ctx.fillRect(player.x,player.y,player.w,player.h);
+
+  // 火
+  ctx.fillStyle="red";
+  for(let f of stage.fires){
+    ctx.beginPath();
+    ctx.arc(f.x,f.y,f.size*10,0,Math.PI*2);
+    ctx.fill();
+  }
+
+  // 救助者
+  for(let v of stage.victims){
+    ctx.fillStyle = v.rescued?"gray":"yellow";
+    ctx.fillRect(v.x,v.y,15,15);
+  }
+
+  // 岩
+  for(let r of stage.rocks){
+    if(!r.broken){
+      ctx.fillStyle="brown";
+      ctx.fillRect(r.x,r.y,25,15);
+    }
+  }
+
+  // UI
+  ctx.fillStyle="white";
+  ctx.fillText("Stage:"+ (game.stageIndex+1),20,20);
+  ctx.fillText("Time:"+Math.floor(game.time),20,40);
+  ctx.fillText("Type:"+player.type,20,60);
+
+  if(game.state==="clear"){
+    ctx.fillText("CLEAR! (Enter)",300,200);
+  }
+  if(game.state==="over"){
+    ctx.fillText("GAME OVER (R)",300,200);
+  }
+}
+
+// ================= 入力（遷移） =================
+addEventListener("keydown", e=>{
+  if(e.key==="Enter" && game.state==="clear"){
+    nextStage();
+  }
+  if(e.key==="r" && game.state==="over"){
+    stage = stages[game.stageIndex];
+    game.time=0;
+    game.state="play";
+  }
+});
+
+// ================= ループ =================
+function loop(){
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
+
+</script>
+</body>
+</html>
